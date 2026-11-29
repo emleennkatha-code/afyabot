@@ -103,6 +103,89 @@ def run_triage(symptoms: str, api_key: str | None = None) -> dict:
     if check_red_flags(symptoms):
         return KENYA_EMERGENCY_RESPONSE
 
+        # Step A5: Animal Stings, Bites, Burns, Cuts - Deterministic Rules (BEFORE AI)
+    text = symptoms.lower()
+
+    if "bee" in text or "wasp" in text or "sting" in text:
+        return {
+            "urgency": "LOW",
+            "urgency_label": "LOW RISK - Bee Sting",
+            "possible_causes": ["Bee / wasp sting - local reaction"],
+            "first_aid_tips": [
+                "Remove the stinger quickly by scraping with a card - don't squeeze it.",
+                "Wash with clean water and soap.",
+                "Put a cold cloth / ice wrapped in cloth for 10 minutes.",
+                "Watch for allergy: If face swells, lips swell or you can't breathe, call 999 NOW."
+            ],
+            "red_flags_checked": "Face swelling, lip swelling, difficulty breathing = allergy emergency.",
+            "clinician_handoff": "Patient reported bee/wasp sting. Local reaction, no systemic allergy signs reported. Advised stinger removal and cold compress.",
+            "disclaimer": "This is for educational guidance only, not a medical doctor's diagnosis."
+        }
+
+    if "snake" in text:
+        return {
+            "urgency": "HIGH",
+            "urgency_label": "HIGH RISK - Snake Bite - Go to Hospital NOW",
+            "possible_causes": ["Snake bite - possible venom"],
+            "first_aid_tips": [
+                "Go to hospital IMMEDIATELY. Do not wait.",
+                "Keep the bitten leg/arm still, do not move it much.",
+                "Do NOT cut, suck, or tie the bite.",
+                "Remove watch / ring near the bite."
+            ],
+            "red_flags_checked": "Swelling spreading, dizziness, difficulty breathing = venom emergency.",
+            "clinician_handoff": "URGENT: Patient reported snake bite. Needs immediate hospital evaluation for antivenom.",
+            "disclaimer": "This is for educational guidance only, not a medical doctor's diagnosis."
+        }
+
+    if "dog" in text or "animal bite" in text or "umbwa" in text or "mbwa" in text or "nimeumwa" in text:
+        return {
+            "urgency": "HIGH",
+            "urgency_label": "Animal Bite - Go Today",
+            "possible_causes": ["Dog / animal bite - risk of rabies and infection"],
+            "first_aid_tips": [
+                "Wash the wound NOW with clean water and soap for 15 minutes.",
+                "Do not close the wound with cloth.",
+                "Go to hospital TODAY for rabies injection and tetanus.",
+                "If bleeding heavily, press with clean cloth and call 999."
+            ],
+            "red_flags_checked": "Heavy bleeding, fever, wound turning red = go now.",
+            "clinician_handoff": "Patient reported dog/animal bite. Needs wound care, rabies PEP evaluation and tetanus check.",
+            "disclaimer": "This is for educational guidance only, not a medical doctor's diagnosis."
+        }
+
+    if "burn" in text or "hot water" in text or "scald" in text:
+        return {
+            "urgency": "MEDIUM",
+            "urgency_label": "MEDIUM RISK - Burn",
+            "possible_causes": ["Burn / hot water scald"],
+            "first_aid_tips": [
+                "Put under cool clean running water for 20 minutes NOW.",
+                "Do NOT put toothpaste, cooking oil, or egg.",
+                "Cover with clean cloth, do not burst blisters.",
+                "If burn is on face, hands, or large area, or child is burnt, go to hospital TODAY."
+            ],
+            "red_flags_checked": "Large burn, face/hands burn, blisters + fever = go now.",
+            "clinician_handoff": "Patient reported burn/scald. Advised cool water first aid and assessment for burn depth.",
+            "disclaimer": "This is for educational guidance only, not a medical doctor's diagnosis."
+        }
+
+    if "cut" in text or "bleeding" in text or "wound" in text or "accident" in text:
+        return {
+            "urgency": "HIGH",
+            "urgency_label": "HIGH RISK - Cut / Bleeding - Check Bleeding",
+            "possible_causes": ["Cut / wound - risk of bleeding and infection"],
+            "first_aid_tips": [
+                "Press the wound with a clean cloth for 10 minutes to stop bleeding.",
+                "Wash around wound with clean water and soap.",
+                "If bleeding does NOT stop, or wound is deep, go to hospital NOW.",
+                "If you had a road accident and feel dizzy, call 999."
+            ],
+            "red_flags_checked": "Bleeding not stopping, dizziness, deep wound = emergency.",
+            "clinician_handoff": "Patient reported cut/wound/bleeding. Needs bleeding control and wound assessment.",
+            "disclaimer": "This is for educational guidance only, not a medical doctor's diagnosis."
+        }
+
     # Step B: Call Gemini API for structured clinical triage
     try:
         #Step B: Call Gemini API

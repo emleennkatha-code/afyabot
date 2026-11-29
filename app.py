@@ -12,7 +12,7 @@ county = st.selectbox("Which County are you in?", ["Uasin Gishu (Eldoret)", "Nai
 
 if st.button("✅ Check Symptoms", use_container_width=True):
     if not symptoms:
-        st.warning("Please type your symptoms first.")
+        st.warning("Please type your symptoms first!")
     else:
         with st.spinner("Asking AI..."):
             result = run_triage(symptoms)
