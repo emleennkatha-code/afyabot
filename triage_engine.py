@@ -9,7 +9,7 @@ RED_FLAG_KEYWORDS = [
     "chest pain", "can't breathe", "cannot breathe", "difficulty breathing",
     "shortness of breath", "unconscious", "fainted", "convulsions", "seizure",
     "heavy bleeding", "vomiting blood", "coughing blood", "severe headache",
-    "stiff neck", "suicidal", "kill myself", "stroke", "paralysis",
+    "stiff neck", "suicidal","snake", "scorpion", "dog bite", "dog bit", "animal bite", "bee sting", "kill myself", "stroke", "paralysis",
     # Swahili & Sheng red flags
     "kifua kinauma sana", "nashindwa kupumua", "kupumua kwa shida",
     "amezimia", "degedege", "kutoka damu nyingi", "kutapika damu",
