@@ -25,12 +25,29 @@ if st.button("✅ Check Symptoms", use_container_width=True):
             result = run_triage(symptoms, age_group)
 
         urgency = result.get("urgency", "High").upper()
+        # Show label once only - no double MEDIUM RISK
+        label = result.get('urgency_label', '')
         if urgency == "HIGH":
-            st.error(f"🔴 HIGH RISK - {result.get('urgency_label', '')}")
+            st.error(f"🔴 {label}")
         elif urgency == "MEDIUM":
-            st.warning(f"🟡 MEDIUM RISK - {result.get('urgency_label', '')}")
+            st.warning(f"🟡 {label}")
         else:
-            st.success(f"🟢 LOW RISK - {result.get('urgency_label', '')}")
+            st.success(f"🟢 {label}")
+
+        # AGE-SPECIFIC ADVICE - Nurse only for 12 and below, Health Guide for Teen & Adult
+        age_advice = result.get("age_advice", "")
+        if age_advice:
+            st.info(f"**Advice for {age_group}:**\n\n{age_advice}")
+        else:
+            # Fallback if old engine - show generic by age
+            if age_group == "Baby 0-4":
+                st.info("**Advice for Baby 0-4:**\n\n👶 As your maternal / newborn nurse: Babies get sick FAST. Do NOT give medicine without a doctor. Check if baby is breastfeeding, check temperature, keep baby warm. If baby is not feeding, has fever, or is very sleepy — go to hospital IMMEDIATELY.")
+            elif age_group == "Child 5-12":
+                st.info("**Advice for Child 5-12:**\n\n🧒 As your child nurse: Keep your child resting, give clean water / fluids, check temperature. If worse, go to clinic within 24 hours.")
+            elif age_group == "Teen 13-17":
+                st.info("**Advice for Teen 13-17:**\n\nAs your health guide: Rest, drink water, and tell a parent / trusted adult. If pain gets worse or you feel dizzy — go to clinic today. A doctor can check you properly.")
+            else:
+                st.info("**Advice for Adult 18+:**\n\nAs your health guide: Rest, drink fluids, watch your symptoms. Avoid heavy work. If symptoms get worse or don't improve in 2 days, go to clinic to see a doctor.")
 
         st.write("**Possible Causes:**")
         for cause in result.get("possible_causes", []):
@@ -48,7 +65,7 @@ if st.button("✅ Check Symptoms", use_container_width=True):
 
         if result.get("disclaimer"):
             st.caption(result.get("disclaimer"))
-            st.subheader("🏥 Find Nearest Hospital")
+        st.subheader("🏥 Find Nearest Hospital")
         st.write(f"Showing hospitals near: **{county}**")
         search = county.split("(")[0].strip()
         maps_url = f"https://www.google.com/maps/search/hospital+near+{search}+Kenya"

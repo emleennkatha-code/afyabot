@@ -46,6 +46,17 @@ FALLBACK_TIPS = [
     "If symptoms worsen, go to nearest clinic within 24 hours."
 ]
 
+# AGE-SPECIFIC ADVICE - Nurse only for 12 and below. Teen & Adult = Health Guide / Doctor
+AGE_ADVICE = {
+    "Baby 0-4": "👶 As your maternal / newborn nurse: Babies get sick FAST. Do NOT give medicine without a doctor. Check if baby is breastfeeding, check temperature, keep baby warm. If baby is not feeding, has fever, is crying non-stop or is very sleepy — go to hospital IMMEDIATELY.",
+    "Child 5-12": "🧒 As your child nurse: Keep your child resting, give clean water / fluids, check temperature. Watch for vomiting, fast breathing, or child not playing. If worse, go to clinic within 24 hours.",
+    "Teen 13-17": "As your health guide: Rest, drink water, and tell a parent / trusted adult. If pain gets worse, fever is high, or you feel dizzy — go to clinic today. A doctor can check you properly.",
+    "Adult 18+": "As your health guide: Rest, drink fluids, watch your symptoms. Avoid heavy work. If symptoms get worse or don't improve in 2 days, go to clinic to see a doctor."
+}
+
+def get_age_advice(age_group: str) -> str:
+    return AGE_ADVICE.get(age_group, AGE_ADVICE["Adult 18+"])
+
 # 2. Structured Schema for AI Triage Output
 class TriageAssessment(BaseModel):
     urgency: Literal["LOW", "MEDIUM", "HIGH"] = Field(
@@ -72,6 +83,7 @@ class TriageAssessment(BaseModel):
 
 SYSTEM_INSTRUCTION = """
 You are AfyaBot, a safe, empathetic digital health triage assistant built for Kenya.
+- ADAPT YOUR ROLE TO AGE GROUP: If age is Baby 0-4, act as a maternal / newborn nurse - very gentle, very urgent, focus on breastfeeding, temperature, dehydration. If Child 5-12, act as a child nurse talking to the parent. If Teen 13-17 or Adult 18+, act as a general health guide / doctor advisor - do NOT say 'as your nurse'. Recommend seeing a doctor.
 - Users may write in English, Swahili, or Sheng (Kenyan slang). Respond in the same primary language the user used, EXCEPT keep 'clinician_handoff' in clear English for medical staff.
 - Ground your reasoning in Kenyan primary healthcare context (common conditions like Malaria, Typhoid, Cholera, pneumonia, gastritis, viral URI) and Kenya Ministry of Health / WHO primary care practices.
 - NEVER claim to diagnose a disease definitively. Use phrases like 'Possible causes to discuss with a clinician include...'.
@@ -81,18 +93,18 @@ You are AfyaBot, a safe, empathetic digital health triage assistant built for Ke
 
 def _load_api_key(api_key: str | None = None) -> str:
     if api_key:
-        return api_key #uses key passed in directly
+        return api_key
     if os.environ.get("GEMINI_API_KEY"):
-        return os.environ["GEMINI_API_KEY"] #or use environment variable
-    secrets_path = os.path.join(os.path.dirname(__file__), ".streamlit", "secrets.toml") #build file path
-    if os.path.exists(secrets_path): #checks file exists before opening
-        with open(secrets_path, "r", encoding="utf-8") as f: #open the file
-            for line in f: #read line by line
-                line = line.strip() #remove surrounding whitespace
-                if line.startswith("GEMINI_API_KEY"): #find the API key line
-                    _, val = line.split("=", 1) #split on first '='
-                    return val.strip().strip('"').strip("'") #strip quotes, return key
-    raise ValueError("Missing GEMINI_API_KEY. Add it to .streamlit/secrets.toml or set the environment variable.") #error if not found anywhere
+        return os.environ["GEMINI_API_KEY"]
+    secrets_path = os.path.join(os.path.dirname(__file__), ".streamlit", "secrets.toml")
+    if os.path.exists(secrets_path):
+        with open(secrets_path, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line.startswith("GEMINI_API_KEY"):
+                    _, val = line.split("=", 1)
+                    return val.strip().strip('"').strip("'")
+    raise ValueError("Missing GEMINI_API_KEY. Add it to .streamlit/secrets.toml or set the environment variable.")
 
 def check_red_flags(symptoms: str) -> bool:
     text = symptoms.lower()
@@ -109,18 +121,22 @@ def _apply_age_rule(result: dict, age_group: str, symptoms: str) -> dict:
         if ("fever" in text or "homa" in text) and result["urgency"] == "LOW":
             result["urgency"] = "MEDIUM"
             result["urgency_label"] = "MEDIUM RISK - Child - Visit Clinic Today"
+    # Always attach age-specific advice
+    result["age_advice"] = get_age_advice(age_group)
     return result
 
 def run_triage(symptoms: str, age_group: str = "Adult 18+", api_key: str | None = None) -> dict:
     # Step A: Deterministic safety check first
     if check_red_flags(symptoms):
-        return KENYA_EMERGENCY_RESPONSE
+        resp = KENYA_EMERGENCY_RESPONSE.copy()
+        resp["age_advice"] = get_age_advice(age_group)
+        return resp
 
-        # Step A5: Animal Stings, Bites, Burns, Cuts - Deterministic Rules (BEFORE AI)
+    # Step A5: Animal Stings, Bites, Burns, Cuts - Deterministic Rules (BEFORE AI)
     text = symptoms.lower()
 
     if "bee" in text or "wasp" in text or "sting" in text:
-        return {
+        return _apply_age_rule({
             "urgency": "LOW",
             "urgency_label": "LOW RISK - Bee Sting",
             "possible_causes": ["Bee / wasp sting - local reaction"],
@@ -133,10 +149,10 @@ def run_triage(symptoms: str, age_group: str = "Adult 18+", api_key: str | None 
             "red_flags_checked": "Face swelling, lip swelling, difficulty breathing = allergy emergency.",
             "clinician_handoff": "Patient reported bee/wasp sting. Local reaction, no systemic allergy signs reported. Advised stinger removal and cold compress.",
             "disclaimer": "This is for educational guidance only, not a medical doctor's diagnosis."
-        }
+        }, age_group, symptoms)
 
     if "snake" in text:
-        return {
+        return _apply_age_rule({
             "urgency": "HIGH",
             "urgency_label": "HIGH RISK - Snake Bite - Go to Hospital NOW",
             "possible_causes": ["Snake bite - possible venom"],
@@ -149,10 +165,10 @@ def run_triage(symptoms: str, age_group: str = "Adult 18+", api_key: str | None 
             "red_flags_checked": "Swelling spreading, dizziness, difficulty breathing = venom emergency.",
             "clinician_handoff": "URGENT: Patient reported snake bite. Needs immediate hospital evaluation for antivenom.",
             "disclaimer": "This is for educational guidance only, not a medical doctor's diagnosis."
-        }
+        }, age_group, symptoms)
 
     if "dog" in text or "animal bite" in text or "umbwa" in text or "mbwa" in text or "nimeumwa" in text:
-        return {
+        return _apply_age_rule({
             "urgency": "HIGH",
             "urgency_label": "Animal Bite - Go Today",
             "possible_causes": ["Dog / animal bite - risk of rabies and infection"],
@@ -165,10 +181,10 @@ def run_triage(symptoms: str, age_group: str = "Adult 18+", api_key: str | None 
             "red_flags_checked": "Heavy bleeding, fever, wound turning red = go now.",
             "clinician_handoff": "Patient reported dog/animal bite. Needs wound care, rabies PEP evaluation and tetanus check.",
             "disclaimer": "This is for educational guidance only, not a medical doctor's diagnosis."
-        }
+        }, age_group, symptoms)
 
     if "burn" in text or "hot water" in text or "scald" in text:
-        return {
+        return _apply_age_rule({
             "urgency": "MEDIUM",
             "urgency_label": "MEDIUM RISK - Burn",
             "possible_causes": ["Burn / hot water scald"],
@@ -181,10 +197,10 @@ def run_triage(symptoms: str, age_group: str = "Adult 18+", api_key: str | None 
             "red_flags_checked": "Large burn, face/hands burn, blisters + fever = go now.",
             "clinician_handoff": "Patient reported burn/scald. Advised cool water first aid and assessment for burn depth.",
             "disclaimer": "This is for educational guidance only, not a medical doctor's diagnosis."
-        }
+        }, age_group, symptoms)
 
     if "cut" in text or "bleeding" in text or "wound" in text or "accident" in text:
-        return {
+        return _apply_age_rule({
             "urgency": "HIGH",
             "urgency_label": "HIGH RISK - Cut / Bleeding - Check Bleeding",
             "possible_causes": ["Cut / wound - risk of bleeding and infection"],
@@ -197,11 +213,10 @@ def run_triage(symptoms: str, age_group: str = "Adult 18+", api_key: str | None 
             "red_flags_checked": "Bleeding not stopping, dizziness, deep wound = emergency.",
             "clinician_handoff": "Patient reported cut/wound/bleeding. Needs bleeding control and wound assessment.",
             "disclaimer": "This is for educational guidance only, not a medical doctor's diagnosis."
-        }
+        }, age_group, symptoms)
 
     # Step B: Call Gemini API for structured clinical triage
     try:
-        #Step B: Call Gemini API
         key = _load_api_key(api_key)
         client = genai.Client(api_key=key)
         response = client.models.generate_content(
@@ -218,7 +233,6 @@ def run_triage(symptoms: str, age_group: str = "Adult 18+", api_key: str | None 
         result = TriageAssessment.model_validate_json(response.text)
         data = result.model_dump()
 
-        # If AI gave empty causes, fill from backup
         if not data.get("possible_causes"):
             text = symptoms.lower()
             for key, causes in FALLBACK_CAUSES.items():
@@ -236,7 +250,7 @@ def run_triage(symptoms: str, age_group: str = "Adult 18+", api_key: str | None 
 
     except Exception as e:
         print(f"Gemini failed: {e}")
-        return {
+        return _apply_age_rule({
             "urgency": "MEDIUM",
             "urgency_label": "Medium - Visit a Clinic Within 24 Hours",
             "possible_causes": ["General infection / illness - needs check-up"],
@@ -244,7 +258,7 @@ def run_triage(symptoms: str, age_group: str = "Adult 18+", api_key: str | None 
             "red_flags_checked": "If you have chest pain, difficulty breathing, or heavy bleeding, call 999 now.",
             "clinician_handoff": "AI offline. Patient reported: " + symptoms,
             "disclaimer": "This is for educational guidance only, not a medical doctor's diagnosis."
-        }
+        }, age_group, symptoms)
 
 # Quick Day 1 Terminal Test
 if __name__ == "__main__":
