@@ -98,7 +98,20 @@ def check_red_flags(symptoms: str) -> bool:
     text = symptoms.lower()
     return any(flag in text for flag in RED_FLAG_KEYWORDS)
 
-def run_triage(symptoms: str, api_key: str | None = None) -> dict:
+def _apply_age_rule(result: dict, age_group: str, symptoms: str) -> dict:
+    text = symptoms.lower()
+    result = result.copy()
+    if age_group == "Baby 0-4":
+        if "fever" in text or "homa" in text or "cough" in text or "kikohozi" in text:
+            result["urgency"] = "HIGH"
+            result["urgency_label"] = "HIGH RISK - Baby (0-4) - Go to Hospital NOW"
+    elif age_group == "Child 5-12":
+        if ("fever" in text or "homa" in text) and result["urgency"] == "LOW":
+            result["urgency"] = "MEDIUM"
+            result["urgency_label"] = "MEDIUM RISK - Child - Visit Clinic Today"
+    return result
+
+def run_triage(symptoms: str, age_group: str = "Adult 18+", api_key: str | None = None) -> dict:
     # Step A: Deterministic safety check first
     if check_red_flags(symptoms):
         return KENYA_EMERGENCY_RESPONSE
@@ -193,7 +206,7 @@ def run_triage(symptoms: str, api_key: str | None = None) -> dict:
         client = genai.Client(api_key=key)
         response = client.models.generate_content(
             model="gemini-3.5-flash-lite",
-            contents=f"Patient symptoms: {symptoms}",
+            contents=f"Patient age group: {age_group}. Patient symptoms: {symptoms}",
             config=types.GenerateContentConfig(
                 system_instruction=SYSTEM_INSTRUCTION,
                 response_mime_type="application/json",
@@ -218,6 +231,7 @@ def run_triage(symptoms: str, api_key: str | None = None) -> dict:
         if not data.get("first_aid_tips"):
             data["first_aid_tips"] = FALLBACK_TIPS
 
+        data = _apply_age_rule(data, age_group, symptoms)
         return data
 
     except Exception as e:

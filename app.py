@@ -8,6 +8,13 @@ st.markdown("<p style='text-align: center;'>Check your symptoms early. Stay safe
 st.info("⚠️ **Disclaimer:** AfyaBot is NOT a doctor. It gives first-aid guidance only. If you feel very sick, go to hospital immediately.")
 
 symptoms = st.text_input("What symptoms do you have? Example: fever + headache + joint pain")
+
+# NEW - AGE DROPDOWN IN ORDER
+age_group = st.selectbox(
+    "How old is the patient?",
+    ["Baby 0-4", "Child 5-12", "Teen 13-17", "Adult 18+"]
+)
+
 county = st.selectbox("Which County are you in?", ["Uasin Gishu (Eldoret)", "Nairobi", "Mombasa", "Kisumu", "Nakuru", "Kakamega", "Other"])
 
 if st.button("✅ Check Symptoms", use_container_width=True):
@@ -15,7 +22,7 @@ if st.button("✅ Check Symptoms", use_container_width=True):
         st.warning("Please type your symptoms first!")
     else:
         with st.spinner("Asking AI..."):
-            result = run_triage(symptoms)
+            result = run_triage(symptoms, age_group)
 
         urgency = result.get("urgency", "High").upper()
         if urgency == "HIGH":
