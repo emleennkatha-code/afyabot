@@ -72,3 +72,4 @@ if st.button("✅ Check Symptoms", use_container_width=True):
         st.link_button("📍 Open Hospitals on Google Maps", maps_url, use_container_width=True)
         st.markdown("---")
         st.caption("⚠️ AfyaBot is for education only. If you feel very sick, go to hospital.")
+        

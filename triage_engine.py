@@ -1,4 +1,4 @@
-import os #Bring the OS toolbox. We use it to fetch our secret Google API key safely. It works on windows, mac linux etc
+import os # Bring the OS toolbox. We use it to fetch our secret Google API key safely. It works on windows, mac linux etc
 from typing import Literal # Bring the rule-maker. It forces urgency to be only "High","MEDIUM"or "LOW". No other words allowed
 from pydantic import BaseModel, Field # BaseModel=the empty form, field= the description on each box of the form, it's forces Gemini AI to answer in a clean format, not stories
 from google import genai # Bring the Google AI toolbox. This lets our code talk to Gemini AI.
@@ -46,6 +46,24 @@ FALLBACK_TIPS = [
     "If symptoms worsen, go to nearest clinic within 24 hours."
 ]
 
+# MEDICAL KNOWLEDGE BASE - Teaches reasoning, not one-by-one patches
+# If user types one of these, we give this knowledge to Gemini so it reasons medically
+SYMPTOM_KNOWLEDGE = {
+    "sore throat": {"system": "throat", "causes": ["Viral throat infection", "Strep throat", "Allergy / dust"], "first_aid": "Warm water, rest voice, avoid cold drinks, honey in warm water if no allergy", "red_flag": "Cannot swallow, drooling, difficulty breathing, blood"},
+    "blister": {"system": "skin", "causes": ["Friction", "Burn", "Infection"], "first_aid": "Do NOT pop. Wash with clean water + soap, cover with clean bandage. Do NOT apply toothpaste or herbs", "red_flag": "Pus, fever, red streaks, severe pain, blister after burn"},
+    "stomach pain": {"system": "stomach", "causes": ["Gas / indigestion", "Food poisoning", "Ulcers"], "first_aid": "Sip clean water slowly, rest, avoid spicy/fried food, do NOT take painkillers on empty stomach", "red_flag": "Severe pain, vomiting blood, hard belly, fever"},
+    "vomiting": {"system": "stomach", "causes": ["Food poisoning", "Stomach flu", "Malaria"], "first_aid": "Sip ORS / clean water slowly, rest, avoid solid food for 2 hours", "red_flag": "Blood, cannot keep water down, dizziness, dry mouth"},
+    "rash": {"system": "skin", "causes": ["Allergy", "Heat rash", "Infection"], "first_aid": "Do NOT scratch. Wash gently, keep dry, avoid new soaps/creams", "red_flag": "Fever + rash, blisters, swelling of face/lips"},
+    "headache": {"system": "head", "causes": ["Dehydration", "Stress / lack of sleep", "Malaria / fever"], "first_aid": "Rest in dark quiet room, drink water, eat if hungry", "red_flag": "Worst headache ever, confusion, vomiting, stiff neck"},
+    "cough": {"system": "breathing", "causes": ["Cold / flu", "Allergy / dust", "Chest infection"], "first_aid": "Drink warm water, avoid smoke/dust, cover mouth when coughing", "red_flag": "Coughing blood, difficulty breathing, chest pain"},
+    "fever": {"system": "whole body", "causes": ["Malaria", "Flu", "Infection"], "first_aid": "Drink fluids, rest, cool cloth on forehead, monitor temperature", "red_flag": "Convulsion, confusion, difficulty breathing, baby under 6 months"},
+    "diarrhoea": {"system": "stomach", "causes": ["Food poisoning", "Cholera / infection", "Stomach flu"], "first_aid": "Drink ORS / clean water after each stool, rest, avoid oily food", "red_flag": "Blood in stool, cannot drink, dizziness, dry mouth, baby not feeding"},
+    "diarrhea": {"system": "stomach", "causes": ["Food poisoning", "Cholera / infection", "Stomach flu"], "first_aid": "Drink ORS / clean water after each stool, rest, avoid oily food", "red_flag": "Blood in stool, cannot drink, dizziness, dry mouth, baby not feeding"},
+    "ear pain": {"system": "ear", "causes": ["Ear infection", "Wax build-up", "Cold / flu"], "first_aid": "Do NOT put objects in ear. Warm cloth on ear, rest", "red_flag": "Pus from ear, fever, hearing loss, severe pain"},
+    "joint pain": {"system": "joints", "causes": ["Injury / strain", "Arthritis", "Infection / malaria"], "first_aid": "Rest joint, cold cloth, avoid heavy lifting", "red_flag": "Swelling, hot joint, fever, cannot move joint"},
+    "dizziness": {"system": "whole body", "causes": ["Dehydration", "Low blood sugar", "Low blood pressure"], "first_aid": "Sit/lie down, drink water, eat if hungry, do NOT drive", "red_flag": "Fainting, chest pain, slurred speech, weakness on one side"},
+}
+
 # AGE-SPECIFIC ADVICE - Nurse only for 12 and below. Teen & Adult = Health Guide / Doctor
 AGE_ADVICE = {
     "Baby 0-4": "👶 As your maternal / newborn nurse: Babies get sick FAST. Do NOT give medicine without a doctor. Check if baby is breastfeeding, check temperature, keep baby warm. If baby is not feeding, has fever, is crying non-stop or is very sleepy — go to hospital IMMEDIATELY.",
@@ -83,6 +101,15 @@ class TriageAssessment(BaseModel):
 
 SYSTEM_INSTRUCTION = """
 You are AfyaBot, a safe, empathetic digital health triage assistant built for Kenya.
+NEVER give a general answer like "General infection / illness - needs check-up".
+
+For EVERY symptom, you MUST reason like a clinician in 5 steps:
+1. BODY SYSTEM: Is this skin? throat? stomach? breathing? head? fever?
+2. TOP 3 SPECIFIC CAUSES: List 3 specific causes for THIS symptom in Kenya. Example: Sore throat -> 1. Viral throat infection 2. Strep throat 3. Allergy / dust. Blisters -> 1. Friction 2. Burn 3. Infection.
+3. ASK 2 CLARIFYING QUESTIONS in your red_flags_checked: Example for blisters: "Is there pus? Did you burn yourself?"
+4. SPECIFIC FIRST AID: Give 3-4 steps ONLY for this symptom, not general. Never say just "drink water and rest" for everything.
+5. RED FLAGS FOR THIS SYMPTOM: When to go NOW vs in 24h, specific to this symptom.
+
 - ADAPT YOUR ROLE TO AGE GROUP: If age is Baby 0-4, act as a maternal / newborn nurse - very gentle, very urgent, focus on breastfeeding, temperature, dehydration. If Child 5-12, act as a child nurse talking to the parent. If Teen 13-17 or Adult 18+, act as a general health guide / doctor advisor - do NOT say 'as your nurse'. Recommend seeing a doctor.
 - Users may write in English, Swahili, or Sheng (Kenyan slang). Respond in the same primary language the user used, EXCEPT keep 'clinician_handoff' in clear English for medical staff.
 - Ground your reasoning in Kenyan primary healthcare context (common conditions like Malaria, Typhoid, Cholera, pneumonia, gastritis, viral URI) and Kenya Ministry of Health / WHO primary care practices.
@@ -219,9 +246,18 @@ def run_triage(symptoms: str, age_group: str = "Adult 18+", api_key: str | None 
     try:
         key = _load_api_key(api_key)
         client = genai.Client(api_key=key)
+
+        # Find medical knowledge for this symptom and give it to Gemini so it reasons medically
+        extra_knowledge = ""
+        low_symptoms = symptoms.lower()
+        for k, info in SYMPTOM_KNOWLEDGE.items():
+            if k in low_symptoms:
+                extra_knowledge = f"\nUse this medical knowledge for reasoning: System={info['system']}, Likely causes={info['causes']}, First aid={info['first_aid']}, Red flags={info['red_flag']}"
+                break
+
         response = client.models.generate_content(
             model="gemini-3.5-flash-lite",
-            contents=f"Patient age group: {age_group}. Patient symptoms: {symptoms}",
+            contents=f"Patient age group: {age_group}. Patient symptoms: {symptoms}{extra_knowledge}",
             config=types.GenerateContentConfig(
                 system_instruction=SYSTEM_INSTRUCTION,
                 response_mime_type="application/json",
@@ -240,7 +276,7 @@ def run_triage(symptoms: str, age_group: str = "Adult 18+", api_key: str | None 
                     data["possible_causes"] = causes
                     break
             if not data.get("possible_causes"):
-                data["possible_causes"] = ["General infection / illness - needs check-up"]
+                data["possible_causes"] = [f"Needs clinical check-up for: {symptoms}"]
 
         if not data.get("first_aid_tips"):
             data["first_aid_tips"] = FALLBACK_TIPS
@@ -250,10 +286,24 @@ def run_triage(symptoms: str, age_group: str = "Adult 18+", api_key: str | None 
 
     except Exception as e:
         print(f"Gemini failed: {e}")
+        # Even when AI is offline, try to use knowledge base so answer is not general
+        low_symptoms = symptoms.lower()
+        for k, info in SYMPTOM_KNOWLEDGE.items():
+            if k in low_symptoms:
+                return _apply_age_rule({
+                    "urgency": "MEDIUM",
+                    "urgency_label": "Medium - Visit a Clinic Within 24 Hours",
+                    "possible_causes": info["causes"],
+                    "first_aid_tips": [info["first_aid"], "Drink clean water and rest.", "If symptoms worsen, go to nearest clinic within 24 hours."],
+                    "red_flags_checked": f"Watch for: {info['red_flag']}. If you have chest pain, difficulty breathing, or heavy bleeding, call 999 now.",
+                    "clinician_handoff": f"AI offline. Patient reported: {symptoms}. System: {info['system']}.",
+                    "disclaimer": "This is for educational guidance only, not a medical doctor's diagnosis."
+                }, age_group, symptoms)
+
         return _apply_age_rule({
             "urgency": "MEDIUM",
             "urgency_label": "Medium - Visit a Clinic Within 24 Hours",
-            "possible_causes": ["General infection / illness - needs check-up"],
+            "possible_causes": [f"Needs clinical check-up for: {symptoms}"],
             "first_aid_tips": FALLBACK_TIPS,
             "red_flags_checked": "If you have chest pain, difficulty breathing, or heavy bleeding, call 999 now.",
             "clinician_handoff": "AI offline. Patient reported: " + symptoms,
@@ -265,7 +315,10 @@ if __name__ == "__main__":
     test_cases = [
         "Niko na homa kali, kichwa kinauma na mwili unatetemeka tangu jana",
         "I have severe chest pain and difficulty breathing",
-        "Mild runny nose and sneezing for 2 days, no fever"
+        "Mild runny nose and sneezing for 2 days, no fever",
+        "Blisters on fingers",
+        "Sore throat",
+        "Stomach pain",
     ]
     for case in test_cases:
         print("\n" + "=" * 50)
