@@ -1,8 +1,20 @@
 import streamlit as st
+import glob
 from triage_engine import run_triage
 
 st.set_page_config(page_title="AfyaBot Kenya", page_icon="🇰🇪")
-st.markdown("<h1 style='text-align: center; color: #00843D;'>🇰🇪 AfyaBot 🇰🇪</h1>", unsafe_allow_html=True)
+
+# ===== LOGO PART - STARTS HERE =====
+logo_files = glob.glob("**/afyabot_logo*", recursive=True)
+if logo_files:
+    logo_path = logo_files[0]
+    col1, col2, col3 = st.columns([1, 2, 1])
+    with col2:
+        st.image(logo_path, use_container_width=True)
+else:
+    st.markdown("<h1 style='text-align: center; color: #00843D;'>🇰🇪 AfyaBot 🇰🇪</h1>", unsafe_allow_html=True)
+# ===== LOGO PART - ENDS HERE =====
+
 st.markdown("<h3 style='text-align: center;'>AI Health Helper for Kenya</h3>", unsafe_allow_html=True)
 st.markdown("<p style='text-align: center;'>Check your symptoms early. Stay safe. Get help fast.</p>", unsafe_allow_html=True)
 st.info("⚠️ **Disclaimer:** AfyaBot is NOT a doctor. It gives first-aid guidance only. If you feel very sick, go to hospital immediately.")
@@ -72,4 +84,3 @@ if st.button("✅ Check Symptoms", use_container_width=True):
         st.link_button("📍 Open Hospitals on Google Maps", maps_url, use_container_width=True)
         st.markdown("---")
         st.caption("⚠️ AfyaBot is for education only. If you feel very sick, go to hospital.")
-        
